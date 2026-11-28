@@ -1,0 +1,40 @@
+{
+  "name": "Pocket archive survives restart",
+  "clients": {
+    "phone": {
+      "width": 320,
+      "height": 568
+    }
+  },
+  "steps": [
+    {
+      "client": "phone",
+      "tap": "Demo Mode"
+    },
+    {
+      "client": "phone",
+      "tap": "Solar flare"
+    },
+    {
+      "client": "phone",
+      "tap": "Save"
+    },
+    {
+      "restart": "phone"
+    },
+    {
+      "client": "phone",
+      "tap": "Archive",
+      "expect": {
+        "text": "Solar flare"
+      }
+    },
+    {
+      "client": "phone",
+      "tap": "Solar flare",
+      "expect": {
+        "text": "Synthetic study"
+      }
+    }
+  ]
+}
