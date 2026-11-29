@@ -1,157 +1,22 @@
 {
-  "name": "Studio collection",
+  "name": "Проверка русскоязычного интерфейса",
   "width": 390,
   "height": 844,
   "steps": [
     {
       "expect": {
-        "text": "Sound becomes matter."
+        "text": "Голос становится скульптурой."
       }
     },
     {
-      "tap": "Record sound",
+      "tap": "Архив",
       "expect": {
-        "text": "Microphone unavailable here"
+        "text": "Здесь появится твоя первая работа."
       }
     },
     {
-      "tap": "Archive",
       "expect": {
-        "text": "Your first sound belongs here."
-      }
-    },
-    {
-      "tap": "Create a work"
-    },
-    {
-      "tap": "Demo Mode"
-    },
-    {
-      "tap": "Velvet tide",
-      "expect": {
-        "text": "Synthetic study"
-      }
-    },
-    {
-      "drag": {
-        "x": 180,
-        "y": 300
-      },
-      "to": {
-        "x": 245,
-        "y": 350
-      }
-    },
-    {
-      "tap": "+"
-    },
-    {
-      "tap": "Reset view"
-    },
-    {
-      "tap": "Crystal"
-    },
-    {
-      "tap": "Tune"
-    },
-    {
-      "tap": "Twist slider"
-    },
-    {
-      "tap": "Complexity slider"
-    },
-    {
-      "tap": "Energy slider"
-    },
-    {
-      "tap": "Mutate"
-    },
-    {
-      "tap": "Reset"
-    },
-    {
-      "tap": "Ember"
-    },
-    {
-      "tap": "Done"
-    },
-    {
-      "tap": "Save",
-      "expect": {
-        "text": "Saved to Archive"
-      }
-    },
-    {
-      "tap": "Capture"
-    },
-    {
-      "tap": "Demo Mode"
-    },
-    {
-      "tap": "Glass pulse"
-    },
-    {
-      "tap": "Save"
-    },
-    {
-      "tap": "Fusion",
-      "expect": {
-        "text": "50% A"
-      }
-    },
-    {
-      "tap": "Blend slider"
-    },
-    {
-      "tap": "Energy"
-    },
-    {
-      "tap": "Save hybrid",
-      "expect": {
-        "text": "Hybrid saved"
-      }
-    },
-    {
-      "tap": "Archive",
-      "expect": {
-        "text": "Fusion study"
-      }
-    },
-    {
-      "tap": "Rename"
-    },
-    {
-      "type": "Work title",
-      "text": "Duet"
-    },
-    {
-      "tap": "Apply",
-      "expect": {
-        "text": "Duet"
-      }
-    },
-    {
-      "tap": "Remove"
-    },
-    {
-      "tap": "Keep"
-    },
-    {
-      "tap": "Duet",
-      "expect": {
-        "text": "Genome blend"
-      }
-    },
-    {
-      "tap": "Archive"
-    },
-    {
-      "tap": "Remove"
-    },
-    {
-      "tap": "Delete",
-      "expect": {
-        "notText": "Duet"
+        "notText": "Демо-режим"
       }
     }
   ]

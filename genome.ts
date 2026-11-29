@@ -20,15 +20,15 @@ function toneMix(a: number | null, b: number | null, t: number) {
 }
 export function analyze(raw: AudioFrame[], duration: number): Genome {
   if (!Number.isFinite(duration) || duration < 0.35)
-    throw Error('Record at least 0.35 seconds.')
+    throw Error('Запиши не меньше 0,35 секунды.')
   const frames = raw
     .filter((f) => Number.isFinite(f.time) && Number.isFinite(f.amplitude))
     .sort((a, b) => a.time - b.time)
   if (!frames.length)
-    throw Error('No microphone measurements arrived. Try again.')
+    throw Error('Не удалось получить данные микрофона. Попробуй ещё раз.')
   const peak = Math.max(...frames.map((f) => clamp(f.amplitude)))
   if (peak < 0.002)
-    throw Error('Only silence detected. Move closer and try again.')
+    throw Error('Обнаружена только тишина. Поднеси микрофон ближе и попробуй ещё раз.')
   const values = frames.map((f, i) => {
     const prev = frames[Math.max(0, i - 1)].amplitude
     const next = frames[Math.min(frames.length - 1, i + 1)].amplitude
@@ -68,7 +68,7 @@ export function fuse(a: Genome, b: Genome, ratio: number): Genome {
     ),
   }
 }
-export const demoNames = ['Velvet tide', 'Glass pulse', 'Solar flare']
+export const demoNames = ['Бархатная волна', 'Стеклянный импульс', 'Солнечная вспышка']
 export function demo(index: number): Genome {
   const duration = [4, 2.5, 5][index]
   const frames: AudioFrame[] = []

@@ -34,8 +34,8 @@ const hybrid = fuse(a, b, 0.5)
 assert.equal(hybrid.duration, (a.duration + b.duration) / 2)
 assert.equal(hybrid.tones[12], a.tones[12])
 assert.equal(hybrid.levels[12], (a.levels[12] + b.levels[12]) / 2)
-for (const mode of ['Organic', 'Crystal', 'Energy']) {
-  const p = { ...initial(), mode },
+{
+  const p = initial(),
     m = surface(a, p)
   assert.deepEqual(m, surface(JSON.parse(JSON.stringify(a)), p))
   assert.notDeepEqual(m.vertices, surface(b, p).vertices)

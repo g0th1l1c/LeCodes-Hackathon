@@ -31,8 +31,8 @@ function coating(p: Settings) {
   }
   return Material.lit({
     map: Texture.fromPixels(1, 64, data),
-    roughness: p.mode === 'Crystal' ? 0.23 : 0.39,
-    metallic: p.mode === 'Energy' ? 0.64 : 0.36,
+    roughness: 0.39,
+    metallic: 0.36,
   })
 }
 export class Stage {
@@ -55,6 +55,10 @@ export class Stage {
   private clock = 0
   private top = 120
   private bottom = 210
+  private editing = false
+  private onEdit: ((position: number, amount: number) => void) | null = null
+  private previewStarted = 0
+  private previewDuration = 0
   setInsets(top: number, bottom: number) {
     this.top = top
     this.bottom = bottom
@@ -62,7 +66,7 @@ export class Stage {
   constructor(g: Genome, p: Settings) {
     this.mesh = Mesh.from(Geometry.fromData(surface(g, p)), {
       material: this.paint(p),
-      name: 'Sound matter',
+      name: 'Звуковая скульптура',
     })
     const sun = Light.sun({
       direction: [-0.65, -0.5, -1],
@@ -76,6 +80,18 @@ export class Stage {
     this.scene.camera.lookAt([0, 0, 0])
     this.scene.camera.fov = 45
     this.scene.addEventListener('touchstart', (e) => {
+      if (this.editing) {
+        let x = e.clientX
+        e.track({
+          onMove: (pos) => {
+            const y = clamp((pos.clientY - this.top) / Math.max(1, device.height - this.top - this.bottom))
+            const amount = (pos.clientX - x) / Math.max(1, device.width) * 2.2
+            x = pos.clientX
+            this.onEdit?.(1 - y, amount)
+          },
+        })
+        return
+      }
       this.auto = false
       let x = e.clientX,
         y = e.clientY
@@ -89,8 +105,18 @@ export class Stage {
       })
     })
   }
+  setEditor(enabled: boolean, onEdit: ((position: number, amount: number) => void) | null = null) {
+    this.editing = enabled
+    this.onEdit = onEdit
+    if (enabled) this.auto = false
+  }
+  preview(duration: number) {
+    this.previewDuration = Math.max(0.5, duration)
+    this.previewStarted = Date.now()
+    this.auto = true
+  }
   private paint(p: Settings) {
-    const key = p.mode + p.palette
+    const key = String(p.palette)
     if (!this.mats.has(key)) this.mats.set(key, coating(p))
     return this.mats.get(key)
   }
@@ -116,6 +142,11 @@ export class Stage {
   frame(amplitude: number, progress: number) {
     const now = Date.now(),
       dt = clamp((now - this.clock) / 1000, 0, 0.1)
+    if (this.previewStarted) {
+      const t = (now - this.previewStarted) / (this.previewDuration * 1000)
+      if (t >= 1) this.previewStarted = 0
+      else progress = t
+    }
     this.clock = now
     if (this.shape && now - this.lastBuild >= 65) {
       this.shape()

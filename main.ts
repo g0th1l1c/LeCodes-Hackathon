@@ -1,7 +1,7 @@
 import { Capture } from './audio'
 import { Archive, create, Work } from './archive'
-import { clamp, demo, demoNames, fuse, Genome } from './genome'
-import { initial, Mode, mutate } from './surface'
+import { clamp, demo, fuse, Genome } from './genome'
+import { initial, mutate } from './surface'
 import { inks, Stage } from './stage'
 import {
   accent,
@@ -15,10 +15,11 @@ import {
   slider,
 } from './ui'
 
-type Page = 'Capture' | 'Laboratory' | 'Fusion' | 'Archive'
-let page: Page = 'Capture',
-  demoMenu = false,
-  tuning = false
+type Page = 'Запись' | 'Мастерская' | 'Смешение' | 'Архив'
+let page: Page = 'Запись',
+  tuning = false,
+  sculpting = false
+let editBaseline: Genome = null
 const archive = new Archive()
 const files = new Map<string, { file: File; work: Work }>()
 const idle = demo(0)
@@ -32,9 +33,15 @@ let editId = '',
   selectSide = '',
   notice = '',
   draftName = ''
-let archiveReturn: Page = 'Capture'
+let archiveReturn: Page = 'Запись'
 let player: AudioPlayer = null,
-  playing: Work = null
+  secondPlayer: AudioPlayer = null,
+  playing: Work = null,
+  editedPlayback = false,
+  fusionPlayback = false,
+  playbackStart = 0,
+  playbackParts = 0,
+  completedParts = 0
 const stage = new Stage(idle, initial())
 let live = label(''),
   meter = UIBox(),
@@ -44,11 +51,11 @@ let insetTop = 100,
   insetBottom = 220
 const capture = new Capture(
   () => {
-    if (page === 'Capture') draw()
+    if (page === 'Запись') draw()
   },
   (g, file) => {
     current = create(
-      'Voice ' + new Date().toISOString().slice(11, 19),
+      'Голос ' + new Date().toISOString().slice(11, 19),
       g,
       'voice',
     )
@@ -63,11 +70,17 @@ const capture = new Capture(
 
 function stopSound() {
   if (player) player.stop()
+  if (secondPlayer) secondPlayer.stop()
   player = null
+  secondPlayer = null
   playing = null
+  editedPlayback = false
+  fusionPlayback = false
+  playbackParts = 0
+  completedParts = 0
 }
 function play(w: Work) {
-  if (playing?.id === w.id) {
+  if (playing?.id === w.id && !editedPlayback) {
     stopSound()
     draw()
     return
@@ -75,10 +88,7 @@ function play(w: Work) {
   stopSound()
   const file = files.get(w.id)?.file
   if (!file) {
-    notice =
-      w.kind === 'demo'
-        ? 'Synthetic study · no audio track.'
-        : 'Original audio is available in the recording session.'
+    notice = 'Исходная запись доступна только в текущем сеансе.'
     draw()
     return
   }
@@ -86,6 +96,7 @@ function play(w: Work) {
     const active = new AudioPlayer(file)
     player = active
     playing = w
+    editedPlayback = false
     active.addEventListener('completed', () => {
       if (player === active) {
         stopSound()
@@ -95,7 +106,60 @@ function play(w: Work) {
     active.play()
   } catch (e) {
     stopSound()
-    notice = 'Playback failed. ' + String(e)
+    notice = 'Не удалось воспроизвести запись. ' + String(e)
+  }
+  draw()
+}
+function playEdited(w: Work) {
+  const done = (active: AudioPlayer) => {
+    if (player !== active && secondPlayer !== active) return
+    completedParts++
+    if (completedParts >= playbackParts) {
+      stopSound()
+      draw()
+    }
+  }
+  stopSound()
+  try {
+    if (w.kind === 'fusion') {
+      const [idA, idB] = w.parents || []
+      const fileA = files.get(idA)?.file
+      const fileB = files.get(idB)?.file
+      if (!fileA || !fileB) {
+        notice = 'Для микса нужны обе записи из текущего сеанса.'
+        draw()
+        return
+      }
+      player = new AudioPlayer(fileA)
+      secondPlayer = new AudioPlayer(fileB)
+      fusionPlayback = true
+      const mix = clamp(w.ratio ?? 0.5)
+      player.volume = Math.cos((mix * Math.PI) / 2) * 0.48
+      secondPlayer.volume = Math.sin((mix * Math.PI) / 2) * 0.48
+      playbackParts = 2
+      playbackStart = Date.now()
+      player.addEventListener('completed', () => done(player))
+      secondPlayer.addEventListener('completed', () => done(secondPlayer))
+      player.play()
+      secondPlayer.play()
+    } else {
+      const file = files.get(w.id)?.file
+      if (!file) {
+        notice = 'Исходная запись недоступна. Запишите звук ещё раз.'
+        draw()
+        return
+      }
+      player = new AudioPlayer(file)
+      player.volume = 0.48
+      playbackParts = 1
+      player.addEventListener('completed', () => done(player))
+      player.play()
+    }
+    playing = w
+    editedPlayback = true
+  } catch (e) {
+    stopSound()
+    notice = 'Не удалось воспроизвести изменённый звук. ' + String(e)
   }
   draw()
 }
@@ -103,7 +167,7 @@ function guard(fn: () => void) {
   try {
     fn()
   } catch (e) {
-    notice = 'Could not save the change. ' + String(e)
+    notice = 'Не удалось сохранить изменения. ' + String(e)
     draw()
   }
 }
@@ -115,49 +179,51 @@ function cleanFiles() {
   for (const id of files.keys()) if (!keep.has(id)) files.delete(id)
 }
 function switchTo(next: Page) {
-  const wasArchive = page === 'Archive'
+  const wasArchive = page === 'Архив'
   page = next
   notice = ''
-  demoMenu = false
   selectSide = ''
   editId = ''
   deleteId = ''
+  sculpting = false
+  stage.setEditor(false)
   if (capture.state !== 'idle') capture.cancel()
   stopSound()
-  if (next === 'Archive')
+  if (next === 'Архив')
     archiveReturn = wasArchive
       ? archiveReturn
       : current
-        ? 'Laboratory'
-        : 'Capture'
+        ? 'Мастерская'
+        : 'Запись'
   draw()
-  if (wasArchive && next !== 'Archive') {
+  if (wasArchive && next !== 'Архив') {
     stage.scene.open()
     archiveScreen?.destroy()
     archiveScreen = null
   }
 }
 function home() {
-  switchTo('Capture')
+  switchTo('Запись')
   stage.object(idle, initial(), true)
 }
 function lab(w: Work, birth = false) {
   current = JSON.parse(JSON.stringify(w))
   cleanFiles()
   tuning = false
-  switchTo('Laboratory')
+  sculpting = false
+  switchTo('Мастерская')
   stage.object(current.g, current.p, birth)
 }
 function save(w: Work) {
   guard(() => {
     archive.save(w)
-    notice = 'Saved to Archive'
+    notice = 'Сохранено в архив'
     draw()
   })
 }
 function makeHybrid() {
   const g = fuse(left.g, right.g, ratio)
-  if (!hybrid) hybrid = create('Fusion study', g, 'fusion')
+  if (!hybrid) hybrid = create('Звуковой гибрид', g, 'fusion')
   hybrid.g = g
   hybrid.parents = [left.id, right.id]
   hybrid.ratio = ratio
@@ -168,7 +234,7 @@ function fusion() {
   if (!current) return
   const other = archive.items.find((w) => w.id !== current.id)
   if (!other) {
-    notice = 'Save a second work to choose two Fusion sources.'
+    notice = 'Сохрани вторую работу, чтобы смешать две записи.'
     draw()
     return
   }
@@ -177,50 +243,46 @@ function fusion() {
   ratio = 0.5
   hybrid = null
   makeHybrid()
-  switchTo('Fusion')
+  switchTo('Смешение')
 }
 function back() {
-  if (page === 'Archive') {
-    if (archiveReturn === 'Laboratory' && current) lab(current)
+  if (page === 'Архив') {
+    if (archiveReturn === 'Мастерская' && current) lab(current)
     else home()
-  } else if (page === 'Fusion') lab(current)
-  else if (page === 'Laboratory') home()
+  } else if (page === 'Смешение') lab(current)
+  else if (page === 'Мастерская') home()
   else if (capture.state !== 'idle') capture.cancel()
-  else if (demoMenu) {
-    demoMenu = false
-    draw()
-  }
 }
 function heading() {
-  const tag = label('ECHOFORM', 13, accent).style({
+  const tag = label('ECHOES', 13, accent).style({
     fontWeight: 700,
     letterSpacing: 3,
   })
   const title =
-    page === 'Capture'
-      ? 'Sound becomes matter.'
-      : page === 'Laboratory'
+    page === 'Запись'
+      ? 'Голос становится скульптурой.'
+      : page === 'Мастерская'
         ? current.name
-        : page === 'Fusion'
-          ? 'Fusion'
-          : 'Archive'
+        : page === 'Смешение'
+          ? 'Смешение'
+          : 'Архив'
   return UIColumn(
     tag,
-    label(title, page === 'Capture' ? 28 : 32).style({
+    label(title, page === 'Запись' ? 28 : 32).style({
       fontWeight: 600,
-      lineClamp: page === 'Capture' ? 2 : 1,
+      lineClamp: page === 'Запись' ? 2 : 1,
     }),
     label(
-      page === 'Capture'
-        ? 'Voice sculpture studio'
-        : page === 'Archive'
-          ? 'Your sound collection'
-          : page === 'Fusion'
-            ? 'Blend two sound genomes'
-            : current.kind.toUpperCase() +
+      page === 'Запись'
+        ? 'Студия звуковых скульптур'
+        : page === 'Архив'
+          ? 'Коллекция звуков'
+          : page === 'Смешение'
+            ? 'Объедините две звуковые формы'
+            : ({ voice: 'ГОЛОС', demo: 'ДЕМО', fusion: 'МИКС' })[current.kind] +
               '   /   ' +
               current.g.duration.toFixed(1) +
-              ' s',
+              ' с',
       13,
       muted,
     ),
@@ -229,19 +291,23 @@ function heading() {
 function footerInfo(msg: string) {
   return label(msg, 13, muted)
 }
+const studioControlStyle = { flexGrow: 1, flexBasis: '46%' as const, height: 46 }
+function studioAction(text: string, fn: () => void, primary = false) {
+  return action(text, fn, primary).style(studioControlStyle)
+}
 function capturePanel() {
   const state = capture.state
-  elapsed = label('0.0 / 10 s', 14)
+  elapsed = label('0,0 / 10 с', 14)
   meter = UIBox().style({ width: 2, height: 4, bgColor: '#F43F5E' })
   if (state !== 'idle') {
     return UIColumn(
       row(
         label(
           state === 'starting'
-            ? 'Opening microphone'
+            ? 'Подключаем микрофон'
             : state === 'finishing'
-              ? 'Forming sculpture'
-              : '●  Recording',
+              ? 'Создаём скульптуру'
+              : '●  Идёт запись',
           15,
           '#FF728B',
         ),
@@ -254,64 +320,31 @@ function capturePanel() {
       }),
       row(
         action(
-          'Finish',
+          'Готово',
           () => {
             void capture.finish()
           },
           true,
         ),
-        action('Cancel', () => capture.cancel()),
+        action('Отмена', () => capture.cancel()),
       ),
     ).style({ gap: 12 })
   }
-  if (demoMenu)
-    return UIColumn(
-      label('Demo Mode', 20),
-      footerInfo('Choose a synthetic sound study.'),
-      row(
-        ...demoNames.map((name, i) =>
-          action(name, () => lab(create(name, demo(i), 'demo'), true)),
-        ),
-      ),
-      action('Back', back),
-    ).style({ gap: 8 })
   return UIColumn(
     action(
-      '●   Record sound',
+      '●   Записать звук',
       () => {
         notice = ''
         void capture.start()
       },
       true,
     ).style({ height: 52 }),
-    row(
-      action('Demo Mode', () => {
-        demoMenu = true
-        notice = ''
-        draw()
-      }),
-      action('Archive', () => switchTo('Archive')),
-      current ? action('Last work', () => lab(current)) : null,
-    ),
+    action('Архив', () => switchTo('Архив')).style({ height: 52 }),
+    current ? action('Последняя работа', () => lab(current)) : null,
   ).style({ gap: 9 })
 }
-function modes(w: Work) {
-  return row(
-    ...(['Organic', 'Crystal', 'Energy'] as Mode[]).map((mode) =>
-      action(
-        mode,
-        () => {
-          w.p.mode = mode
-          stage.object(w.g, w.p)
-          draw()
-        },
-        mode === w.p.mode,
-      ),
-    ),
-  )
-}
 function palette(w: Work) {
-  const names = ['Iris', 'Lagoon', 'Ember']
+  const names = ['Ирис', 'Лагуна', 'Янтарь']
   return row(
     ...names.map((n, i) =>
       action(
@@ -322,13 +355,19 @@ function palette(w: Work) {
           draw()
         },
         i === w.p.palette,
-      ).style({ borderBottomWidth: 2, borderColor: inks[i] }),
+      ).style({
+        borderBottomWidth: 2,
+        borderColor: inks[i],
+        flexGrow: 1,
+        flexBasis: '30%' as const,
+        height: 44,
+      }),
     ),
   )
 }
 function sourcePlayback(w: Work) {
   if (files.has(w.id))
-    return action(playing?.id === w.id ? 'Stop' : 'Play original', () =>
+    return action(playing?.id === w.id && !editedPlayback ? 'Остановить' : 'Исходная запись', () =>
       play(w),
     )
   if (w.kind === 'fusion') {
@@ -341,44 +380,66 @@ function sourcePlayback(w: Work) {
     return row(
       ...parents.map((src, i) =>
         src && files.has(src.id)
-          ? action('Play ' + (i ? 'B' : 'A'), () => play(src))
+          ? action('Воспроизвести ' + (i ? 'Б' : 'А'), () => play(src))
           : null,
       ),
       parents.some((s) => s && files.has(s.id))
         ? null
-        : footerInfo('Genome blend · no audio track'),
+        : footerInfo('Смешение форм · аудиозаписи недоступны'),
     )
   }
   return footerInfo(
     w.kind === 'demo'
-      ? 'Synthetic study'
-      : 'Original audio expired after restart',
+      ? 'Демо-скульптура'
+      : 'После перезапуска исходная запись недоступна',
   )
 }
 function labPanel() {
+  if (sculpting)
+    return UIColumn(
+      footerInfo('Проведи вдоль скульптуры, чтобы выбрать участок. Влево — сузить, вправо — расширить.'),
+      sourcePlayback(current).style(studioControlStyle),
+      row(
+        studioAction(playing?.id === current.id && editedPlayback ? 'Остановить звук' : 'Слушать изменённый звук', () => {
+          if (playing?.id === current.id && editedPlayback) {
+            stopSound()
+            draw()
+          } else playEdited(current)
+        }, true),
+        studioAction('Отменить правки', () => {
+          current.g = JSON.parse(JSON.stringify(editBaseline))
+          stage.object(current.g, current.p)
+          draw()
+        }),
+        studioAction('Завершить правку', () => {
+          sculpting = false
+          stage.setEditor(false)
+          draw()
+        }, true),
+      ),
+    ).style({ gap: 8 })
   if (tuning)
     return UIColumn(
-      modes(current),
       ...(['twist', 'complexity', 'energy'] as const).map((key) =>
-        slider(key[0].toUpperCase() + key.slice(1), current.p[key], (v) => {
+        slider(({ twist: 'Виток', complexity: 'Рельеф', energy: 'Выраженность' })[key], current.p[key], (v) => {
           current.p[key] = v
           stage.object(current.g, current.p)
         }),
       ),
       palette(current),
       row(
-        action('Mutate', () => {
+        studioAction('Случайный вариант', () => {
           current.p = mutate(current.p)
           stage.object(current.g, current.p)
           draw()
         }),
-        action('Reset', () => {
+        studioAction('Сбросить', () => {
           current.p = initial()
           stage.object(current.g, current.p)
           draw()
         }),
-        action(
-          'Done',
+        studioAction(
+          'Готово',
           () => {
             tuning = false
             draw()
@@ -393,38 +454,62 @@ function labPanel() {
           current.parentNames.join('  ×  ') +
             '  ·  ' +
             Math.round(current.ratio * 100) +
-            '% B',
+            '% Б',
         )
       : null,
-    modes(current),
     row(
-      action('Tune', () => {
+      studioAction('Редактировать скульптуру', () => {
+        editBaseline = JSON.parse(JSON.stringify(current.g))
+        sculpting = true
+        stage.setEditor(true, (position, amount) => {
+          const levels = current.g.levels
+          const center = Math.round(clamp(position) * (levels.length - 1))
+          const radius = 5
+          for (let i = Math.max(0, center - radius); i <= Math.min(levels.length - 1, center + radius); i++) {
+            const falloff = 1 - Math.abs(i - center) / (radius + 1)
+            const delta = amount * falloff
+            levels[i] = clamp(levels[i] + delta)
+            const tone = current.g.tones[i]
+            if (tone !== null) current.g.tones[i] = clamp(tone + delta * 0.5)
+          }
+          stage.object(current.g, current.p)
+        })
+        draw()
+      }),
+      studioAction(playing?.id === current.id && editedPlayback ? 'Остановить звук' : 'Слушать изменённый звук', () => {
+        if (playing?.id === current.id && editedPlayback) {
+          stopSound()
+          draw()
+        } else playEdited(current)
+      }),
+      studioAction('Прослушать форму', () => stage.preview(current.g.duration)),
+      studioAction('Настройки', () => {
         tuning = true
         draw()
       }),
-      action('Fusion', fusion),
-      action('Save', () => save(current), true),
+      studioAction('Смешать', fusion),
+      studioAction('Сохранить', () => save(current), true),
     ),
     row(
-      sourcePlayback(current),
-      action('Capture', home),
-      action('Archive', () => switchTo('Archive')),
+      sourcePlayback(current).style(studioControlStyle),
+      studioAction('Запись', home),
+      studioAction('Архив', () => switchTo('Архив')),
     ),
   ).style({ gap: 8 })
 }
 function fusionPanel() {
   if (selectSide) {
-    const exclude = selectSide === 'A' ? right.id : left.id
+    const exclude = selectSide === 'А' ? right.id : left.id
     const candidates = Array.from(
-      new Map([current, ...archive.items].map((w) => [w.id, w])).values(),
-    ).filter((w) => w.id !== exclude)
+      new Map([current, ...archive.items.filter((w) => w.kind !== 'demo')].map((w) => [w.id, w])).values(),
+    ).filter((w) => w.id !== exclude && w.kind !== 'demo')
     return UIColumn(
-      label('Choose source ' + selectSide, 17),
+      label('Выбери источник ' + (selectSide === 'А' ? 'А' : 'Б'), 17),
       UIScrollable(
         UIColumn(
           ...candidates.map((w) =>
             action(w.name, () => {
-              if (selectSide === 'A') left = w
+              if (selectSide === 'А') left = w
               else right = w
               stopSound()
               hybrid = null
@@ -435,7 +520,7 @@ function fusionPanel() {
           ),
         ).style({ gap: 5 }),
       ).style({ height: 115 }),
-      action('Back', () => {
+      action('Назад', () => {
         selectSide = ''
         draw()
       }),
@@ -445,45 +530,47 @@ function fusionPanel() {
   const update = () => {
     pct.text =
       Math.round(100 * (1 - ratio)) +
-      '% A   /   ' +
+      '% А   /   ' +
       Math.round(100 * ratio) +
-      '% B'
+      '% Б'
   }
   update()
   return UIColumn(
+    footerInfo(left.name + '  ×  ' + right.name).style({ lineClamp: 1 }),
     row(
-      action('A · ' + left.name, () => {
-        selectSide = 'A'
+      studioAction('Выбрать А', () => {
+        selectSide = 'А'
         draw()
       }),
-      action('B · ' + right.name, () => {
-        selectSide = 'B'
+      studioAction('Выбрать Б', () => {
+        selectSide = 'Б'
         draw()
       }),
     ),
     pct,
-    slider('Blend', ratio, (v) => {
+    slider('Смешение', ratio, (v) => {
       ratio = v
       makeHybrid()
       update()
     }),
-    modes(hybrid),
     row(
-      action(
-        'Save hybrid',
+      files.has(left.id) ? studioAction('Слушать А', () => play(left)) : null,
+      files.has(right.id) ? studioAction('Слушать Б', () => play(right)) : null,
+    ),
+    row(
+      studioAction(
+        'Сохранить гибрид',
         () => {
           guard(() => {
             archive.save(hybrid)
             lab(hybrid)
-            notice = 'Hybrid saved to Archive'
+            notice = 'Гибрид сохранён в архив'
             draw()
           })
         },
         true,
       ),
-      files.has(left.id) ? action('Play A', () => play(left)) : null,
-      files.has(right.id) ? action('Play B', () => play(right)) : null,
-      action('Back', back),
+      studioAction('Назад', back),
     ),
   ).style({ gap: 5 })
 }
@@ -504,7 +591,7 @@ function archiveRow(w: Work) {
       UIColumn(
         label(w.name, 17),
         footerInfo(
-          w.kind.toUpperCase() +
+          ({ voice: 'ГОЛОС', demo: 'ДЕМО', fusion: 'МИКС' })[w.kind] +
             '   /   ' +
             w.g.duration.toFixed(1) +
             ' s   /   ' +
@@ -516,13 +603,13 @@ function archiveRow(w: Work) {
   let controls: UINodeChild
   if (editId === w.id) {
     const input = UIInput({
-      placeholder: 'Work title',
+      placeholder: 'Название работы',
       color: paper,
       bgColor: '#232432',
       height: 44,
       px: 10,
     })
-      .named('Work title')
+      .named('Название работы')
       .onChange((v) => {
         draftName = v
       })
@@ -530,10 +617,10 @@ function archiveRow(w: Work) {
     controls = UIColumn(
       input,
       row(
-        action('Apply', () =>
+        action('Применить', () =>
           guard(() => {
             if (!draftName.trim()) {
-              notice = 'Enter a title.'
+              notice = 'Введи название.'
               draw()
               return
             }
@@ -544,7 +631,7 @@ function archiveRow(w: Work) {
             draw()
           }),
         ),
-        action('Cancel', () => {
+        action('Отмена', () => {
           editId = ''
           draw()
         }),
@@ -552,8 +639,8 @@ function archiveRow(w: Work) {
     )
   } else if (deleteId === w.id)
     controls = row(
-      label('Delete this work?', 14),
-      action('Delete', () =>
+      label('Удалить эту работу?', 14),
+      action('Удалить', () =>
         guard(() => {
           archive.remove(w.id)
           if (current?.id === w.id) current = null
@@ -562,20 +649,20 @@ function archiveRow(w: Work) {
           draw()
         }),
       ),
-      action('Keep', () => {
+      action('Оставить', () => {
         deleteId = ''
         draw()
       }),
     )
   else
     controls = row(
-      action('Rename', () => {
+      action('Переименовать', () => {
         editId = w.id
         deleteId = ''
         draftName = w.name
         draw()
       }),
-      action('Remove', () => {
+      action('Удалить', () => {
         deleteId = w.id
         editId = ''
         draw()
@@ -590,7 +677,7 @@ function archiveRow(w: Work) {
 }
 function drawArchive() {
   const old = archiveScreen
-  const cards = archive.items.map(archiveRow)
+  const cards = archive.items.filter((w) => w.kind !== 'demo').map(archiveRow)
   archiveScreen = UIScreen(
     heading(),
     notice || archive.issue ? footerInfo(notice || archive.issue) : null,
@@ -599,15 +686,15 @@ function drawArchive() {
         ...(cards.length
           ? cards
           : [
-              label('Your first sound belongs here.', 22),
-              footerInfo('Record a sound or open a demo study, then tap Save.'),
-              action('Create a work', home, true),
+              label('Здесь появится твоя первая работа.', 22),
+              footerInfo('Запиши звук, измени скульптуру и нажми «Сохранить».'),
+              action('Создать работу', home, true),
             ]),
       ).style({ gap: 13 }),
     ).style({ flexGrow: 1, flexBasis: 0 }),
     row(
-      action('Capture', home),
-      current ? action('Laboratory', () => lab(current)) : null,
+      action('Запись', home),
+      current ? action('Мастерская', () => lab(current)) : null,
     ),
   )
     .style({
@@ -623,7 +710,7 @@ function drawArchive() {
   old?.destroy()
 }
 function draw() {
-  if (page === 'Archive') {
+  if (page === 'Архив') {
     drawArchive()
     return
   }
@@ -634,18 +721,18 @@ function draw() {
     })
   live = label('', 12, '#90E1DF')
   const viewControls =
-    page === 'Capture'
+    page === 'Запись'
       ? null
       : row(
           action('−', () => stage.magnify(-0.15)),
           action('+', () => stage.magnify(0.15)),
-          action('Reset view', () => stage.reset()),
-          label('Drag to rotate', 12, muted),
+          action('Сбросить ракурс', () => stage.reset()),
+          label('Проведи, чтобы повернуть', 12, muted),
         )
   const body =
-    page === 'Capture'
+    page === 'Запись'
       ? capturePanel()
-      : page === 'Laboratory'
+      : page === 'Мастерская'
         ? labPanel()
         : fusionPanel()
   const foot = UIWidget(
@@ -663,23 +750,38 @@ function draw() {
   for (const widget of old) widget.destroy()
 }
 function frame() {
-  if (page === 'Archive' || app.state === 'background') return
+  if (page === 'Архив' || app.state === 'background') return
   let amplitude = 0,
     progress = -1
   if (capture.state === 'recording') {
     const seconds = clamp((Date.now() - capture.started) / 1000, 0, 10)
     amplitude = Math.sqrt(clamp(capture.level))
-    elapsed.text = seconds.toFixed(1) + ' / 10 s'
+    elapsed.text = seconds.toFixed(1).replace('.', ',') + ' / 10 с'
     meter.style({ width: `${clamp(amplitude) * 100}%` })
   } else if (playing && player) {
-    progress = clamp(player.time / playing.g.duration)
+    const time = fusionPlayback
+      ? (Date.now() - playbackStart) / 1000
+      : player.time
+    progress = clamp(time / playing.g.duration)
     amplitude = playing.g.levels[Math.round(progress * 127)]
+    if (editedPlayback && playing.id === current?.id) {
+      const index = Math.round(progress * (current.g.levels.length - 1))
+      const original = files.get(current.id)?.work.g
+      const base = original?.levels[index] ?? editBaseline?.levels[index] ?? current.g.levels[index]
+      const ratio = current.g.levels[index] / Math.max(0.04, base)
+      const gain = clamp(0.48 * Math.pow(ratio, 4), 0.015, 1)
+      if (fusionPlayback) {
+        const mix = clamp(current.ratio ?? 0.5)
+        player.volume = Math.cos((mix * Math.PI) / 2) * gain
+        if (secondPlayer) secondPlayer.volume = Math.sin((mix * Math.PI) / 2) * gain
+      } else player.volume = gain
+    }
     live.text =
-      'Resonance    ' +
-      player.time.toFixed(1) +
+      'Звучание    ' +
+      time.toFixed(1).replace('.', ',') +
       ' / ' +
       playing.g.duration.toFixed(1) +
-      ' s'
+      ' с'
   }
   stage.setInsets(insetTop, insetBottom)
   stage.frame(amplitude, progress)
@@ -688,7 +790,7 @@ app.setOrientation('portrait')
 app.addEventListener('pause', () => {
   stopSound()
   if (capture.state !== 'idle') capture.cancel()
-  else if (page !== 'Archive') draw()
+  else if (page !== 'Архив') draw()
 })
 stage.scene.onBack(back)
 draw()

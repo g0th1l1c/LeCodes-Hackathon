@@ -11,7 +11,8 @@ export interface Work {
   parentNames?: string[]
   ratio?: number
 }
-const key = 'echoform.collection.v1'
+const key = 'echoes.collection.v1'
+const previousKey = 'echoform.collection.v1'
 let serial = 0
 export function create(name: string, g: Genome, kind: Work['kind']): Work {
   const date = Date.now()
@@ -47,7 +48,6 @@ function valid(w: Work) {
     w.g.tones.length === samples &&
     w.g.tones.every((v) => v === null || unit(v)) &&
     w.p &&
-    ['Organic', 'Crystal', 'Energy'].includes(w.p.mode) &&
     [w.p.twist, w.p.complexity, w.p.energy].every(unit) &&
     Number.isInteger(w.p.seed) &&
     [0, 1, 2].includes(w.p.palette) &&
@@ -60,7 +60,7 @@ export class Archive {
   issue = ''
   constructor() {
     try {
-      const raw = localStorage.getItem(key)
+      const raw = localStorage.getItem(key) ?? localStorage.getItem(previousKey)
       if (raw) {
         const rows = JSON.parse(raw)
         if (!Array.isArray(rows) || !rows.every(valid))
@@ -68,7 +68,7 @@ export class Archive {
         this.items = rows
       }
     } catch (e) {
-      this.issue = 'Archive could not be read. ' + String(e)
+      this.issue = 'Не удалось прочитать архив. ' + String(e)
     }
   }
   private commit(items: Work[]) {

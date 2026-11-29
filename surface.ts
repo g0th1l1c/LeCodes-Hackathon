@@ -1,7 +1,5 @@
 import { clamp, Genome, mix } from './genome'
-export type Mode = 'Organic' | 'Crystal' | 'Energy'
 export interface Settings {
-  mode: Mode
   twist: number
   complexity: number
   energy: number
@@ -9,7 +7,6 @@ export interface Settings {
   seed: number
 }
 export const initial = (): Settings => ({
-  mode: 'Organic',
   twist: 0.56,
   complexity: 0.48,
   energy: 0.7,
@@ -32,10 +29,8 @@ export function mutate(p: Settings): Settings {
   }
 }
 export function surface(g: Genome, p: Settings) {
-  const crystal = p.mode === 'Crystal',
-    energy = p.mode === 'Energy'
-  const rows = crystal ? 42 : g.levels.length,
-    sides = crystal ? 8 : 32
+  const rows = g.levels.length,
+    sides = 32
   const caps = rows * sides,
     vertices = new Float32Array((caps + 2) * 3),
     uv = new Float32Array((caps + 2) * 2)
@@ -68,8 +63,8 @@ export function surface(g: Genome, p: Settings) {
       a = g.levels[k],
       h = g.tones[k] ?? 0.25
     const end = 0.04 + 0.96 * Math.pow(Math.sin(t * Math.PI), 0.62)
-    turn += ((0.25 + p.twist * 2) * (energy ? 13 : 5) * (0.45 + h)) / (rows - 1)
-    const cx = (energy ? 0.47 : 0.26) * Math.cos(turn + t * 2) * end
+    turn += ((0.25 + p.twist * 2) * 5 * (0.45 + h)) / (rows - 1)
+    const cx = 0.26 * Math.cos(turn + t * 2) * end
     const cz = 0.24 * Math.sin(turn + 6 * t) * end
     const y = (t - 0.5) * (2.1 + 0.35 * clamp(g.duration / 10))
     const radius = end * (0.18 + a * (0.36 + 0.52 * p.energy))
@@ -80,9 +75,9 @@ export function surface(g: Genome, p: Settings) {
       const deform =
         1 +
         (0.16 + 0.22 * p.complexity) * rib +
-        (crystal ? 0.16 : 0.055) * ridge
-      const x = radius * deform * Math.cos(theta) * (energy ? 1.15 : 1)
-      const z = radius * deform * Math.sin(theta) * (energy ? 0.3 : 0.74)
+        0.055 * ridge
+      const x = radius * deform * Math.cos(theta)
+      const z = radius * deform * Math.sin(theta) * 0.74
       vertex(
         r * sides + j,
         cx + x * Math.cos(turn) - z * Math.sin(turn),
