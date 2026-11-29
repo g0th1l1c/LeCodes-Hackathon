@@ -2,7 +2,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const os = require('node:os')
 const { execFileSync } = require('node:child_process')
-const out = fs.mkdtempSync(path.join(os.tmpdir(), 'echoform-test-'))
+const out = fs.mkdtempSync(path.join(os.tmpdir(), 'echoes-test-'))
 try {
   execFileSync(
     process.execPath,

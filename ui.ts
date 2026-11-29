@@ -44,7 +44,7 @@ export function slider(title: string, value: number, set: (n: number) => void) {
     }),
   )
     .style({ height: 34, justifyContent: 'center', flexGrow: 1 })
-    .named(title + ' slider')
+    .named(title + ' ползунок')
   rail.onTouchStart((e) => {
     const rect = rail.getBoundingClientRect()
     if (!rect || !rect.width) return

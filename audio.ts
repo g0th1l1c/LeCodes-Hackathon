@@ -17,7 +17,7 @@ export class Capture {
     if (this.state !== 'idle') return
     if (!AudioRecorder.supported) {
       this.error(
-        'Microphone unavailable here. Open Demo Mode or use the mobile player.',
+        'Микрофон недоступен. Открой демо-режим или приложение на телефоне.',
       )
       return
     }
@@ -53,7 +53,7 @@ export class Capture {
       if (reason === 'failed') {
         this.cancel()
         this.error(
-          'The microphone stopped unexpectedly. Try another recording.',
+          'Микрофон остановился. Попробуй записать звук ещё раз.',
         )
         return
       }
@@ -81,8 +81,8 @@ export class Capture {
       this.cancel()
       this.error(
         String(e).toLowerCase().includes('denied')
-          ? 'Enable microphone access in device settings, then try again.'
-          : 'Microphone could not start. ' + String(e),
+          ? 'Разреши доступ к микрофону в настройках устройства и попробуй снова.'
+          : 'Не удалось включить микрофон. ' + String(e),
       )
     }
   }

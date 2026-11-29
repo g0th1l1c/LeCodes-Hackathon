@@ -1,12 +1,12 @@
 {
-  "name": "echoform-studio",
+  "name": "echoes",
   "version": "1.0.0",
   "private": true,
   "scripts": {
     "start": "lecodes dev",
     "check": "tsc --noEmit",
     "test": "node tests/run.cjs && lecodes test",
-    "build": "lecodes compile -o dist/echoform.js",
+    "build": "lecodes compile -o dist/echoes.js",
     "prebuild": "node -e \"require('node:fs').mkdirSync('dist',{recursive:true})\""
   },
   "devDependencies": {

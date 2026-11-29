@@ -1,1 +1,6 @@
-{ "name": "ECHOFORM", "plugins": { "audio-recorder": "*" } }
+{
+  "name": "ECHOES",
+  "plugins": {
+    "audio-recorder": "*"
+  }
+}

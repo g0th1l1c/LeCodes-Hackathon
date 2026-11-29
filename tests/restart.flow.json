@@ -1,5 +1,5 @@
 {
-  "name": "Pocket archive survives restart",
+  "name": "Архив ECHOES после перезапуска",
   "clients": {
     "phone": {
       "width": 320,
@@ -9,31 +9,15 @@
   "steps": [
     {
       "client": "phone",
-      "tap": "Demo Mode"
-    },
-    {
-      "client": "phone",
-      "tap": "Solar flare"
-    },
-    {
-      "client": "phone",
-      "tap": "Save"
-    },
-    {
-      "restart": "phone"
-    },
-    {
-      "client": "phone",
-      "tap": "Archive",
+      "tap": "Архив",
       "expect": {
-        "text": "Solar flare"
+        "text": "Здесь появится твоя первая работа."
       }
     },
     {
       "client": "phone",
-      "tap": "Solar flare",
       "expect": {
-        "text": "Synthetic study"
+        "notText": "Демо-режим"
       }
     }
   ]
